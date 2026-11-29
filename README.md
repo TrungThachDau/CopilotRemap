@@ -16,7 +16,7 @@ The app registers as an official **Copilot Key Provider** with Windows 11 via th
   - 🌐 **Open Websites / AI Assistants**: ChatGPT, Claude AI, Google Gemini, Perplexity, etc.
   - ⌨️ **Send Shortcut Keys (SendInput)**: PowerToys Run (`Alt + Space`), Snipping Tool (`Win + Shift + S`), Task Manager (`Ctrl + Shift + Esc`), etc.
   - 📜 **Execute Shell Commands**: Custom PowerShell / Command Prompt commands.
-- 🎨 **Native WinUI 3 Settings GUI**: Built with [windows-reactor](https://docs.rs/windows-reactor) (Fluent design, Mica, light/dark theme), with 1-click presets, installed-app search, `.exe` file picker, **"Test Action"** button, and direct link to Windows Settings.
+- 🎨 **Native WinUI 3 Settings GUI**: Built with [windows-reactor](https://docs.rs/windows-reactor) (Fluent design, Mica, light/dark theme), with 1-click presets, app search, file picker, a **"Try it"** button, and a shortcut to Windows Settings when setup isn't finished.
 - 📦 **1-Click Installation**: The `install.ps1` script automatically trusts the certificate, installs the MSIX package, and activates the Copilot key in the Registry.
 
 ---

@@ -4,7 +4,7 @@ use crate::config::{
 };
 use crate::executor;
 use crate::registry_helper;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use windows::Win32::Foundation::ERROR_CANCELLED;
 use windows::Win32::System::Com::{
@@ -19,39 +19,44 @@ use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows::core::{HSTRING, w};
 use windows_reactor::*;
 
-const WINDOW_TITLE: &str = "Copilot Key Remapper - Settings";
+const WINDOW_TITLE: &str = "Copilot Remap";
 const PROVIDER_POLL_INTERVAL: Duration = Duration::from_secs(2);
 const MAX_APP_SUGGESTIONS: usize = 50;
 
 const ACTION_TYPES: [(ActionType, &str); 4] = [
-    (ActionType::LaunchApp, "Launch an application"),
+    (ActionType::LaunchApp, "Open an app"),
     (ActionType::OpenUrl, "Open a website"),
-    (ActionType::SendKeys, "Send a keyboard shortcut"),
-    (ActionType::CustomCommand, "Run a shell command"),
+    (ActionType::SendKeys, "Press keys"),
+    (ActionType::CustomCommand, "Run a command"),
 ];
 
 const URL_PRESETS: [(&str, &str); 4] = [
     ("ChatGPT", "https://chatgpt.com"),
-    ("Claude AI", "https://claude.ai"),
-    ("Google Gemini", "https://gemini.google.com"),
+    ("Claude", "https://claude.ai"),
+    ("Gemini", "https://gemini.google.com"),
     ("Perplexity", "https://www.perplexity.ai"),
 ];
 
 const KEY_PRESETS: [(&str, &str); 4] = [
-    ("PowerToys Run (Alt+Space)", "Alt, Space"),
-    ("Snipping Tool (Win+Shift+S)", "Win, Shift, S"),
-    ("Task Manager (Ctrl+Shift+Esc)", "Ctrl, Shift, Esc"),
-    ("Task View (Win+Tab)", "Win, Tab"),
+    ("Screenshot", "Win, Shift, S"),
+    ("Search", "Win, S"),
+    ("Task Manager", "Ctrl, Shift, Esc"),
+    ("All windows", "Win, Tab"),
 ];
 
 pub fn run_settings_window() {
     if let Err(error) = App::run_component::<SettingsApp>(()) {
         let text = HSTRING::from(format!(
-            "The settings window could not be started.\n\n{}",
+            "Couldn't open the settings.\n\n{}",
             error.message()
         ));
         unsafe {
-            MessageBoxW(None, &text, w!("Copilot Key Remapper"), MB_OK | MB_ICONERROR);
+            MessageBoxW(
+                None,
+                &text,
+                w!("Copilot Key Remapper"),
+                MB_OK | MB_ICONERROR,
+            );
         }
     }
 }
@@ -64,16 +69,24 @@ fn normalize_vietnamese(s: &str) -> String {
             | 'ẩ' | 'ẫ' | 'ậ' => 'a',
             'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' | 'Â' | 'Ầ' | 'Ấ'
             | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
-            'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
-            'È' | 'É' | 'Ẻ' | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
+            'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => {
+                'e'
+            }
+            'È' | 'É' | 'Ẻ' | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => {
+                'e'
+            }
             'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' => 'i',
             'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
             'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ'
             | 'ở' | 'ỡ' | 'ợ' => 'o',
             'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' | 'Ơ' | 'Ờ' | 'Ớ'
             | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
-            'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
-            'Ù' | 'Ú' | 'Ủ' | 'Ũ' | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
+            'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => {
+                'u'
+            }
+            'Ù' | 'Ú' | 'Ủ' | 'Ũ' | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => {
+                'u'
+            }
             'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
             'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
             'đ' => 'd',
@@ -95,6 +108,46 @@ fn filter_apps<'a>(
         .filter(move |app| normalize_vietnamese(&app.name).contains(&query))
 }
 
+/// Friendly name shown in the app search box for `path`: the installed app's name, or the file name.
+fn app_display_name(apps: &[InstalledApp], path: &str) -> String {
+    let path = path.trim();
+    if path.is_empty() {
+        return String::new();
+    }
+    if let Some(app) = apps
+        .iter()
+        .find(|app| app.path.eq_ignore_ascii_case(path) || app.name.eq_ignore_ascii_case(path))
+    {
+        return app.name.clone();
+    }
+    Path::new(path)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string())
+}
+
+/// Path that the app search text refers to, so the box never shows one app while another launches.
+/// Text that matches nothing clears the path.
+fn resolve_app_path(apps: &[InstalledApp], search: &str, current_path: &str) -> String {
+    let search = search.trim();
+    if search.is_empty() {
+        return String::new();
+    }
+    if let Some(app) = apps
+        .iter()
+        .find(|app| app.name.eq_ignore_ascii_case(search))
+    {
+        return app.path.clone();
+    }
+    if search.eq_ignore_ascii_case(&app_display_name(apps, current_path)) {
+        return current_path.to_string();
+    }
+    if search.contains(['\\', '/', ':']) {
+        return search.to_string();
+    }
+    String::new()
+}
+
 /// Shows the Shell file-open dialog and returns the chosen path, or `None` when cancelled.
 fn pick_executable() -> Result<Option<PathBuf>, String> {
     // Shell dialogs need an STA thread; Reactor's background work runs on the thread pool.
@@ -111,11 +164,12 @@ fn pick_executable() -> Result<Option<PathBuf>, String> {
 
 unsafe fn show_open_dialog() -> windows::core::Result<Option<PathBuf>> {
     unsafe {
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-        dialog.SetTitle(w!("Choose an application"))?;
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetTitle(w!("Choose an app"))?;
         dialog.SetFileTypes(&[
             COMDLG_FILTERSPEC {
-                pszName: w!("Executable / Shortcut"),
+                pszName: w!("Apps"),
                 pszSpec: w!("*.exe;*.lnk;*.bat;*.cmd"),
             },
             COMDLG_FILTERSPEC {
@@ -147,7 +201,6 @@ enum Message {
     AppsLoaded(Vec<InstalledApp>),
     AppSearchChanged(String),
     AppSuggestionChosen(String),
-    AppSelected(Option<usize>),
     AppPathChanged(String),
     BrowseApp,
     AppPicked(Result<Option<PathBuf>, String>),
@@ -179,7 +232,6 @@ struct SettingsApp {
     app_path: String,
     app_args: String,
     app_dir: String,
-
     url: String,
 
     keys: String,
@@ -245,14 +297,8 @@ impl SettingsApp {
         self.installed_apps.as_deref().unwrap_or_default()
     }
 
-    fn selected_app_index(&self) -> Option<usize> {
-        let path = self.app_path.trim();
-        if path.is_empty() {
-            return None;
-        }
-        self.apps()
-            .iter()
-            .position(|app| app.path.eq_ignore_ascii_case(path) || app.name.eq_ignore_ascii_case(path))
+    fn is_app_missing(&self) -> bool {
+        self.action_type == ActionType::LaunchApp && self.app_path.trim().is_empty()
     }
 
     fn set_status(&mut self, severity: InfoBarSeverity, message: impl Into<String>) {
@@ -275,39 +321,20 @@ impl SettingsApp {
     }
 
     fn header_view(&self) -> View {
-        StackPanel::new()
-            .spacing(4.0)
-            .children((
-                TextBlock::new()
-                    .text("Copilot Key Remapper")
-                    .font_size(28.0)
-                    .font_weight(FontWeight::SEMI_BOLD),
-                TextBlock::new()
-                    .text("Choose what happens when you press the Copilot key on your keyboard.")
-                    .text_wrapping(TextWrapping::Wrap),
-            ))
+        TextBlock::new()
+            .text(WINDOW_TITLE)
+            .font_size(28.0)
+            .font_weight(FontWeight::SEMI_BOLD)
+            .into()
     }
 
-    fn provider_view(&self) -> View {
-        let (severity, title, message) = if self.provider_active {
-            (
-                InfoBarSeverity::Success,
-                "Copilot key provider is active",
-                "Windows sends Copilot key presses to Copilot Remap.",
-            )
-        } else {
-            (
-                InfoBarSeverity::Warning,
-                "Copilot Remap is not the Copilot key provider",
-                "Open Windows Settings and choose Copilot Remap as the app for the Copilot key.",
-            )
-        };
+    fn setup_view(&self) -> View {
         InfoBar::new()
-            .is_open(true)
+            .is_open(!self.provider_active)
             .is_closable(false)
-            .severity(severity)
-            .title(title)
-            .message(message)
+            .severity(InfoBarSeverity::Warning)
+            .title("Not set up yet")
+            .message("Click \"Open Settings\", then pick Copilot Remap.")
             .into()
     }
 
@@ -316,7 +343,7 @@ impl SettingsApp {
             .iter()
             .position(|(action, _)| *action == self.action_type);
         card(
-            "When the Copilot key is pressed",
+            Some("When I press the Copilot key"),
             RadioButtons::new()
                 .items_source(ACTION_TYPES.map(|(_, label)| label))
                 .selected_index(selected)
@@ -326,46 +353,42 @@ impl SettingsApp {
     }
 
     fn details_view(&self, context: &ViewContext<Self>) -> View {
-        match self.action_type {
-            ActionType::LaunchApp => card("Application", self.launch_app_view(context)),
-            ActionType::OpenUrl => card("Website", self.open_url_view(context)),
-            ActionType::SendKeys => card("Keyboard shortcut", self.send_keys_view(context)),
-            ActionType::CustomCommand => card("Shell command", self.custom_command_view(context)),
-        }
+        let body = match self.action_type {
+            ActionType::LaunchApp => self.launch_app_view(context),
+            ActionType::OpenUrl => self.open_url_view(context),
+            ActionType::SendKeys => self.send_keys_view(context),
+            ActionType::CustomCommand => self.custom_command_view(context),
+        };
+        card(None, body)
     }
 
     fn launch_app_view(&self, context: &ViewContext<Self>) -> View {
         let apps_loaded = self.installed_apps.is_some();
-        let suggestions: Vec<&str> = if self.app_search.trim().is_empty() {
-            Vec::new()
-        } else {
-            filter_apps(self.apps(), &self.app_search)
-                .take(MAX_APP_SUGGESTIONS)
-                .map(|app| app.name.as_str())
-                .collect()
-        };
+        let query = self.app_search.trim();
+        // Show every app until the user types something new, so clicking the box lists them all.
+        let suggestions: Vec<&str> =
+            if query.is_empty() || query == app_display_name(self.apps(), &self.app_path) {
+                self.apps().iter().map(|app| app.name.as_str()).collect()
+            } else {
+                filter_apps(self.apps(), query)
+                    .take(MAX_APP_SUGGESTIONS)
+                    .map(|app| app.name.as_str())
+                    .collect()
+            };
 
         StackPanel::new().spacing(12.0).children((
             AutoSuggestBox::new()
                 .text(self.app_search.clone())
-                .placeholder_text("Type to filter, e.g. Claude, Terminal, Chrome, Cốc Cốc")
+                .placeholder_text(if apps_loaded {
+                    "Search apps"
+                } else {
+                    "Loading apps..."
+                })
                 .items_source(suggestions)
                 .is_enabled(apps_loaded)
                 .on_text_changed(context.callback(Message::AppSearchChanged))
                 .on_suggestion_chosen(context.callback(Message::AppSuggestionChosen))
-                .slot(AutoSuggestBoxSlot::Header, "Search installed applications"),
-            ComboBox::new()
-                .items_source(self.apps().iter().map(|app| app.name.as_str()))
-                .selected_index(self.selected_app_index())
-                .placeholder_text(if apps_loaded {
-                    "Choose from installed applications"
-                } else {
-                    "Loading installed applications..."
-                })
-                .is_enabled(apps_loaded)
-                .horizontal_alignment(HorizontalAlignment::Stretch)
-                .on_selection_changed(context.callback(Message::AppSelected))
-                .slot(ComboBoxSlot::Header, "Installed application"),
+                .slot(AutoSuggestBoxSlot::Header, "App"),
             Grid::new()
                 .column_spacing(8.0)
                 .columns([GridLength::STAR, GridLength::Auto])
@@ -374,7 +397,7 @@ impl SettingsApp {
                         .text(self.app_path.clone())
                         .placeholder_text(r"C:\Path\To\App.exe")
                         .on_text_changed(context.callback(Message::AppPathChanged))
-                        .slot(TextBoxSlot::Header, "Application path or executable"),
+                        .slot(TextBoxSlot::Header, "File location"),
                     Button::new()
                         .is_enabled(!self.is_picking_file)
                         .vertical_alignment(VerticalAlignment::Bottom)
@@ -389,12 +412,12 @@ impl SettingsApp {
                     TextBox::new()
                         .text(self.app_args.clone())
                         .on_text_changed(context.callback(Message::AppArgsChanged))
-                        .slot(TextBoxSlot::Header, "Arguments (optional)"),
+                        .slot(TextBoxSlot::Header, "Extra options"),
                     TextBox::new()
                         .text(self.app_dir.clone())
                         .grid_column(1)
                         .on_text_changed(context.callback(Message::AppDirChanged))
-                        .slot(TextBoxSlot::Header, "Working directory (optional)"),
+                        .slot(TextBoxSlot::Header, "Start in folder"),
                 )),
         ))
     }
@@ -406,7 +429,7 @@ impl SettingsApp {
                 .text(self.url.clone())
                 .placeholder_text("https://")
                 .on_text_changed(context.callback(Message::UrlChanged))
-                .slot(TextBoxSlot::Header, "Website URL"),
+                .slot(TextBoxSlot::Header, "Website"),
         ))
     }
 
@@ -415,9 +438,9 @@ impl SettingsApp {
             presets_view(context, KEY_PRESETS, Message::KeysChanged),
             TextBox::new()
                 .text(self.keys.clone())
-                .placeholder_text("Alt, Space")
+                .placeholder_text("Ctrl, C")
                 .on_text_changed(context.callback(Message::KeysChanged))
-                .slot(TextBoxSlot::Header, "Shortcut keys (comma-separated)"),
+                .slot(TextBoxSlot::Header, "Keys"),
         ))
     }
 
@@ -425,17 +448,17 @@ impl SettingsApp {
         StackPanel::new().spacing(12.0).children((
             TextBox::new()
                 .text(self.cmd_command.clone())
-                .placeholder_text("wt.exe")
+                .placeholder_text("notepad.exe")
                 .on_text_changed(context.callback(Message::CmdCommandChanged))
-                .slot(TextBoxSlot::Header, "Command or executable"),
+                .slot(TextBoxSlot::Header, "Command"),
             TextBox::new()
                 .text(self.cmd_arguments.clone())
                 .on_text_changed(context.callback(Message::CmdArgumentsChanged))
-                .slot(TextBoxSlot::Header, "Arguments (optional)"),
+                .slot(TextBoxSlot::Header, "Extra options"),
             CheckBox::new()
                 .is_checked(self.cmd_run_hidden)
                 .on_is_checked_changed(context.callback(Message::CmdRunHiddenChanged))
-                .content("Run silently in the background (hide the console window)"),
+                .content("Hide window"),
         ))
     }
 
@@ -456,6 +479,13 @@ impl SettingsApp {
     }
 
     fn footer_view(&self, context: &ViewContext<Self>) -> View {
+        let settings_button: View = if self.provider_active {
+            View::fragment(())
+        } else {
+            Button::new()
+                .on_click(context.message(Message::OpenWindowsSettings))
+                .content("Open Settings")
+        };
         Border::new()
             .background(ThemeBrush::CardBackground)
             .border_brush(ThemeBrush::CardStroke)
@@ -472,18 +502,16 @@ impl SettingsApp {
                         GridLength::Auto,
                     ])
                     .children((
-                        Button::new()
-                            .on_click(context.message(Message::OpenWindowsSettings))
-                            .content("Windows Settings..."),
+                        settings_button,
                         Button::new()
                             .grid_column(2)
                             .on_click(context.message(Message::TestAction))
-                            .content("Test action"),
+                            .content("Try it"),
                         Button::new()
                             .style(ButtonStyle::Accent)
                             .grid_column(3)
                             .on_click(context.message(Message::Save))
-                            .content("Save settings"),
+                            .content("Save"),
                     )),
             )
     }
@@ -513,21 +541,24 @@ impl Component for SettingsApp {
                 }
             }
             Message::ActionTypeChanged(None) => {}
-            Message::AppsLoaded(apps) => self.installed_apps = Some(apps),
-            Message::AppSearchChanged(text) => self.app_search = text,
-            Message::AppSuggestionChosen(name) => {
-                if let Some(app) = self.apps().iter().find(|app| app.name == name) {
-                    self.app_path = app.path.clone();
+            Message::AppsLoaded(apps) => {
+                self.installed_apps = Some(apps);
+                if self.app_search.is_empty() {
+                    self.app_search = app_display_name(self.apps(), &self.app_path);
                 }
+            }
+            Message::AppSearchChanged(text) => {
+                self.app_path = resolve_app_path(self.apps(), &text, &self.app_path);
+                self.app_search = text;
+            }
+            Message::AppSuggestionChosen(name) => {
+                self.app_path = resolve_app_path(self.apps(), &name, &self.app_path);
                 self.app_search = name;
             }
-            Message::AppSelected(Some(index)) => {
-                if let Some(app) = self.apps().get(index) {
-                    self.app_path = app.path.clone();
-                }
+            Message::AppPathChanged(text) => {
+                self.app_search = app_display_name(self.apps(), &text);
+                self.app_path = text;
             }
-            Message::AppSelected(None) => {}
-            Message::AppPathChanged(text) => self.app_path = text,
             Message::BrowseApp if !self.is_picking_file => {
                 self.is_picking_file = true;
                 context.spawn_background(|_| Message::AppPicked(pick_executable()));
@@ -536,11 +567,14 @@ impl Component for SettingsApp {
             Message::AppPicked(result) => {
                 self.is_picking_file = false;
                 match result {
-                    Ok(Some(path)) => self.app_path = path.display().to_string(),
+                    Ok(Some(path)) => {
+                        self.app_path = path.display().to_string();
+                        self.app_search = app_display_name(self.apps(), &self.app_path);
+                    }
                     Ok(None) => {}
                     Err(error) => self.set_status(
                         InfoBarSeverity::Error,
-                        format!("Could not open the file picker: {error}"),
+                        format!("Couldn't open the file picker. {error}"),
                     ),
                 }
             }
@@ -556,20 +590,22 @@ impl Component for SettingsApp {
                 Self::poll_provider_status(context, PROVIDER_POLL_INTERVAL);
             }
             Message::OpenWindowsSettings => registry_helper::open_windows_copilot_settings(),
+            Message::TestAction | Message::Save if self.is_app_missing() => {
+                self.set_status(InfoBarSeverity::Warning, "Pick an app first.");
+            }
             Message::TestAction => {
                 executor::execute_action(&self.to_config());
-                self.set_status(InfoBarSeverity::Success, "Test action executed.");
+                self.set_status(InfoBarSeverity::Success, "Done.");
             }
             Message::Save => match self.to_config().save() {
                 Ok(()) => {
                     if !context.window().request_close() {
-                        self.set_status(InfoBarSeverity::Success, "Settings saved.");
+                        self.set_status(InfoBarSeverity::Success, "Saved.");
                     }
                 }
-                Err(error) => self.set_status(
-                    InfoBarSeverity::Error,
-                    format!("Failed to save settings: {error}"),
-                ),
+                Err(error) => {
+                    self.set_status(InfoBarSeverity::Error, format!("Couldn't save. {error}"))
+                }
             },
             Message::DismissStatus => self.status = None,
         }
@@ -597,7 +633,7 @@ impl Component for SettingsApp {
                         .margin(Thickness::uniform(24.0))
                         .children((
                             self.header_view(),
-                            self.provider_view(),
+                            self.setup_view(),
                             self.action_type_view(context),
                             self.details_view(context),
                             self.status_view(context),
@@ -608,20 +644,26 @@ impl Component for SettingsApp {
     }
 }
 
-fn card(title: &str, body: impl Into<View>) -> View {
+fn card(title: Option<&str>, body: impl Into<View>) -> View {
+    let title: View = match title {
+        Some(title) => TextBlock::new()
+            .text(title)
+            .font_size(16.0)
+            .font_weight(FontWeight::SEMI_BOLD)
+            .into(),
+        None => View::fragment(()),
+    };
     Border::new()
         .background(ThemeBrush::CardBackground)
         .border_brush(ThemeBrush::CardStroke)
         .border_thickness(1.0)
         .corner_radius(8.0)
         .padding(16.0)
-        .content(StackPanel::new().spacing(12.0).children((
-            TextBlock::new()
-                .text(title)
-                .font_size(16.0)
-                .font_weight(FontWeight::SEMI_BOLD),
-            body.into(),
-        )))
+        .content(
+            StackPanel::new()
+                .spacing(12.0)
+                .children((title, body.into())),
+        )
 }
 
 /// Lays out four preset buttons in a 2x2 grid; clicking one sends `to_message(value)`.
@@ -641,15 +683,12 @@ fn presets_view(
             .on_click(context.message(to_message(value.to_string())))
             .content(label)
     });
-    StackPanel::new().spacing(8.0).children((
-        TextBlock::new().text("Quick presets"),
-        Grid::new()
-            .row_spacing(8.0)
-            .column_spacing(8.0)
-            .columns([GridLength::STAR, GridLength::STAR])
-            .rows([GridLength::Auto, GridLength::Auto])
-            .children(buttons),
-    ))
+    Grid::new()
+        .row_spacing(8.0)
+        .column_spacing(8.0)
+        .columns([GridLength::STAR, GridLength::STAR])
+        .rows([GridLength::Auto, GridLength::Auto])
+        .children(buttons)
 }
 
 #[cfg(test)]
@@ -660,7 +699,10 @@ mod tests {
     fn test_normalize_vietnamese() {
         assert_eq!(normalize_vietnamese("Cốc Cốc"), "coc coc");
         assert_eq!(normalize_vietnamese("Bộ gõ tiếng Việt"), "bo go tieng viet");
-        assert_eq!(normalize_vietnamese("Trợ giúp & Hỗ trợ"), "tro giup & ho tro");
+        assert_eq!(
+            normalize_vietnamese("Trợ giúp & Hỗ trợ"),
+            "tro giup & ho tro"
+        );
         assert_eq!(normalize_vietnamese("Đại học"), "dai hoc");
     }
 
@@ -683,5 +725,25 @@ mod tests {
     fn filter_apps_should_match_diacritic_query() {
         let apps = [app("Coc Coc"), app("Chrome")];
         assert_eq!(filter_apps(&apps, "cốc").count(), 1);
+    }
+
+    #[test]
+    fn resolve_app_path_should_clear_path_when_search_no_longer_matches() {
+        let apps = [app("Chrome"), app("Notepad")];
+        assert_eq!(resolve_app_path(&apps, "chrome", ""), "Chrome.exe");
+        assert_eq!(resolve_app_path(&apps, "Chromex", "Chrome.exe"), "");
+        assert_eq!(resolve_app_path(&apps, "", "Chrome.exe"), "");
+    }
+
+    #[test]
+    fn resolve_app_path_should_keep_browsed_file_while_its_name_is_shown() {
+        let apps = [app("Chrome")];
+        let browsed = r"C:\Tools\MyTool.exe";
+        assert_eq!(app_display_name(&apps, browsed), "MyTool");
+        assert_eq!(resolve_app_path(&apps, "MyTool", browsed), browsed);
+        assert_eq!(
+            resolve_app_path(&apps, r"D:\Other.exe", browsed),
+            r"D:\Other.exe"
+        );
     }
 }
